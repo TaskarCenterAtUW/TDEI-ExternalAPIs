@@ -405,7 +405,7 @@
                     {
                         "name": "schema_version",
                         "in": "query",
-                        "description": "<strong>Schema version:</strong> Filters datasets that match the requested data type schema version. The list of supported versions can be found at <code>/api/v1/{data_type}/versions</code>. For OSW, new uploads/edit-metadata/clone require <code>v0.4</code> (with the <code>v</code> prefix). Existing datasets with older values such as <code>v0.3</code> may still appear when filtering.",
+                        "description": "<strong>Schema version:</strong> Filters datasets that match the requested data type schema version. The list of supported versions can be found at <code>/api/v1/{data_type}/versions</code>. For OSW, supported values are <code>v0.3</code> and <code>v0.4</code> (with the <code>v</code> prefix).",
                         "required": false,
                         "schema": {
                             "type": "string",
@@ -2027,7 +2027,7 @@
                     "OSW"
                 ],
                 "summary": "Calculates the quality metric on a dataset element tags",
-                "description": "Calculates the quality metric on a dataset element tags for requested tdei_dataset_id. Tags are the specific attributes or characteristics relevant to the OSW data entity. For example entities like Footway, Crossing, Sidewalk, CyclePath, Track, Tree, TreeRow, and Wood have tags such as surface, width, incline, length, leaf_cycle, and leaf_type. Entity types must exist in the OpenSidewalks 0.4 schema and have identifying fields; Custom* entity types cannot be scored. Returns the tag quality metric for the dataset element tags.",
+                "description": "Calculates the quality metric on a dataset element tags for requested tdei_dataset_id. Tags are the specific attributes or characteristics relevant to the OSW data entity. For example entities like Footway, Crossing, Sidewalk, CyclePath, Track, Tree, TreeRow, and Wood have tags such as surface, width, incline, length, leaf_cycle, and leaf_type. Entity types must exist in the supported OpenSidewalks schema (0.3 or 0.4) and have identifying fields; Custom* entity types cannot be scored. Returns the tag quality metric for the dataset element tags.",
                 "operationId": "qualityMetricTag",
                 "parameters": [
                     {
@@ -2052,7 +2052,7 @@
                                     "file": {
                                         "type": "string",
                                         "format": "binary",
-                                        "description": "OSW dataset element tag list. Example file format: [tag-quality.json](https://raw.githubusercontent.com/TaskarCenterAtUW/TDEI-osw-datasvc-ts/dev/schema/tag-quality.json). OSW tag schema definition: [OpenSidewalks 0.4 schema](https://sidewalks.washington.edu/opensidewalks/0.4/schema.json)."
+                                        "description": "OSW dataset element tag list. Example file format: [tag-quality.json](https://raw.githubusercontent.com/TaskarCenterAtUW/TDEI-osw-datasvc-ts/dev/schema/tag-quality.json). OSW tag schema definition: [OpenSidewalks 0.3 schema](https://sidewalks.washington.edu/opensidewalks/0.3/schema.json), [OpenSidewalks 0.4 schema](https://sidewalks.washington.edu/opensidewalks/0.4/schema.json)."
                                     }
                                 }
                             }
@@ -2117,6 +2117,11 @@
                                             "version": "0.4",
                                             "documentation": "https://github.com/OpenSidewalks/OpenSidewalks-Schema",
                                             "specification": "https://sidewalks.washington.edu/opensidewalks/0.4/schema.json"
+                                        },
+                                        {
+                                            "version": "0.3",
+                                            "documentation": "https://github.com/OpenSidewalks/OpenSidewalks-Schema",
+                                            "specification": "https://sidewalks.washington.edu/opensidewalks/0.3/schema.json"
                                         }
                                     ]
                                 }
@@ -5801,7 +5806,7 @@
                             },
                             "schema_version": {
                                 "type": "string",
-                                "description": "Data-standard schema version for the dataset. For OSW this must be <code>v0.4</code> (with the <code>v</code> prefix) on upload, edit-metadata, and clone. Pathways uses <code>v1.0</code>; GTFS-Flex uses <code>v2.0</code>.",
+                                "description": "Data-standard schema version for the dataset. For OSW this must be <code>v0.3</code> or <code>v0.4</code> (with the <code>v</code> prefix) on upload, edit-metadata, and clone. Pathways uses <code>v1.0</code>; GTFS-Flex uses <code>v2.0</code>.",
                                 "example": "v0.4"
                             }
                         },
