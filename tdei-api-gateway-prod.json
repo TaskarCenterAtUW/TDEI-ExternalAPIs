@@ -2418,7 +2418,7 @@
                     "OSW"
                 ],
                 "summary": "Performs a spatial join operation between two datasets within the TDEI system.",
-                "description": "Performs a spatial join operation between two datasets within the TDEI system. It involves two datasets, target and source, specifying the spatial dimension entities of each to be joined, such as edges, nodes, zones, points, lines, or polygons. The join operation is guided by specified conditions that define how the geometries of the two datasets interact, typically involving spatial functions like intersections. Additionally, filters can be applied to both datasets to refine the data involved in the join. Aggregate functions are also defined to associate the attributes from source to target dataset entity.The geometry column for data elements is specified as `geometry_target` and `geometry_source`.Eg: Find all light poles in source dataset within 5 m of an edge in target dataset, and associate the attribute highway from source dataset with each edge in target dataset. The response includes a `job_id` for tracking the request.To check the request status, refer to the location header in the response, which provides the URL for the status API endpoint.\n\n### Saving the result as a dataset (optional)\n\nBy default the job's result is only available as a file to download. To also add it to TDEI as a new OSW dataset, include:\n\n| Parameter | Value |\n|---|---|\n| `register_dataset` | `yes` (default `no`) |\n| `project_group_id` | The project group that will own the new dataset |\n| `service_id` | An OSW service in that project group |\n\nYou need the POC or OSW data generator role in that project group.\n\nThe new dataset is added in **Pre-Release** status as `<target dataset name>_spatial-join_<source dataset name>_<job_id>`, version `1.0`, with generated metadata. When the job is `COMPLETED`, `response_props.tdei_dataset_id` in the job details is the new dataset's id; the result file can still be downloaded. To publish it, first complete its metadata (for example `valid_from` and `valid_to`) with `PUT /api/v1/metadata/{tdei_dataset_id}`, then call `POST /api/v1/osw/publish/{tdei_dataset_id}`.",
+                "description": "Performs a spatial join operation between two datasets within the TDEI system. It involves two datasets, target and source, specifying the spatial dimension entities of each to be joined, such as edges, nodes, zones, points, lines, or polygons. The join operation is guided by specified conditions that define how the geometries of the two datasets interact, typically involving spatial functions like intersections. Additionally, filters can be applied to both datasets to refine the data involved in the join. Aggregate functions are also defined to associate the attributes from source to target dataset entity.The geometry column for data elements is specified as `geometry_target` and `geometry_source`.For example: count the street lamps within 4 m of each sidewalk and record their pole ids on the sidewalk. The response includes a `job_id` for tracking the request.To check the request status, refer to the location header in the response, which provides the URL for the status API endpoint.\n\n### Writing the condition, filters and aggregates\n\n`join_condition`, the two filters and each `aggregate` are PostgreSQL/PostGIS fragments, so any PostGIS function, `CASE`, cast or subquery can be used. Extension tags (`ext:<key>`) can be used in all of them. A fragment that changes data, contains more than one statement or a comment, or calls a system function is rejected with 400. See the request examples for common accessibility questions.\n\n### Saving the result as a dataset (optional)\n\nBy default the job's result is only available as a file to download. To also add it to TDEI as a new OSW dataset, include:\n\n| Parameter | Value |\n|---|---|\n| `register_dataset` | `yes` (default `no`) |\n| `project_group_id` | The project group that will own the new dataset |\n| `service_id` | An OSW service in that project group |\n\nYou need the POC or OSW data generator role in that project group.\n\nThe new dataset is added in **Pre-Release** status as `<target dataset name>_spatial-join_<source dataset name>_<job_id>`, version `1.0`, with generated metadata. When the job is `COMPLETED`, `response_props.tdei_dataset_id` in the job details is the new dataset's id; the result file can still be downloaded. To publish it, first complete its metadata (for example `valid_from` and `valid_to`) with `PUT /api/v1/metadata/{tdei_dataset_id}`, then call `POST /api/v1/osw/publish/{tdei_dataset_id}`.",
                 "operationId": "osw-spatial-join",
                 "requestBody": {
                     "content": {
@@ -2461,32 +2461,34 @@
                                     },
                                     "join_condition": {
                                         "type": "string",
-                                        "example": "ST_Intersects(ST_Buffer(geometry_target, 5), geometry_source)",
-                                        "description": "Condition on which target and source geometry will join. geometry_target & geometry_source are constant variable representing the element geometry.\n"
+                                        "example": "ST_DWithin(geometry_target, geometry_source, 4) AND source.ext:status = 'active'",
+                                        "description": "PostgreSQL/PostGIS condition that decides which source features match a target feature, for example `ST_DWithin(geometry_target, geometry_source, 5)`. `geometry_target` and `geometry_source` are the two features' geometries. Extension tags must name their side: `target.ext:<key>` or `source.ext:<key>` (for example `source.ext:status = 'active'`). Tag values are text; cast them to compare as numbers (`source.ext:width::numeric > 1.2`). Geometries are in Web Mercator (EPSG:3857), so distances are in its metre units, which are larger than ground metres away from the equator."
                                     },
                                     "join_filter_target": {
                                         "type": "string",
-                                        "description": "Target attribute filters. These can be any valid attributes defined in the OpenSidewalks schema for the entity.",
-                                        "default": "highway='footway' AND footway='sidewalk'"
+                                        "description": "Optional condition on the target features; only those that pass take part. OpenSidewalks tags such as `highway`, `footway`, `surface`, `barrier` or `kerb` are compared as text with `=`, `!=`, `<`, `>`, `<=` or `>=` (for example `highway='footway' AND footway='sidewalk' AND surface='concrete'`). Extension tags are written `ext:<key>` and work with any operator (`ext:surveyed IS NULL`, `ext:zone IN ('A', 'B')`). `geometry_target` can be used too (`ST_Length(geometry_target) > 10`). Combine with `AND`, `OR` and parentheses. Casts (`::numeric`) and OpenSidewalks tags whose name contains a colon (such as `crossing:markings`) are not supported in filters.",
+                                        "default": "highway='footway' AND footway='sidewalk'",
+                                        "example": "highway='footway' AND footway='sidewalk'"
                                     },
                                     "join_filter_source": {
                                         "type": "string",
-                                        "description": "Source attribute filters, These can be any valid attributes defined in the OpenSidewalks schema for the entity",
-                                        "default": "highway='street_lamp'"
+                                        "description": "Optional condition on the source features; only those that pass take part. Same rules as `join_filter_target`, with `geometry_source` for the geometry (for example `highway='street_lamp'` or `power='pole' AND ext:has_light IN ('yes', 'shared')`).",
+                                        "default": "highway='street_lamp'",
+                                        "example": "highway='street_lamp'"
                                     },
                                     "aggregate": {
                                         "type": "array",
-                                        "description": "Agrregate function for attribute. Attribute information to be pulled along from source and attach to target dataset entity. All attribute_name/alias will be prefixed with 'ext:'",
+                                        "description": "What to copy onto each target feature from the source features it matched. Each item is one PostgreSQL aggregate expression followed by `as <name>`; the result is written on the target as `ext:<name>`. Names inside the expression read the source features' tags: OpenSidewalks tags by name (`highway`, `footway`, `surface`, `length`, `name`, `_id`) and extension tags as `ext:<key>`. Tag values are text; cast them for numbers (`MAX(ext:width::numeric)`).\n\nSupported: any aggregate (`count`, `min`, `max`, `avg`, `sum`, `ARRAY_AGG`, `STRING_AGG`, `BOOL_OR`, ...), `DISTINCT`, `ORDER BY` inside the aggregate, `::` casts, arithmetic, `CASE`, array indexing (`(ARRAY_AGG(...))[1]`), and `geometry_target` / `geometry_source` (for example `MIN(ST_Distance(geometry_target, geometry_source))`). A tag is written only when its value is not empty.",
                                         "items": {
                                             "type": "string"
                                         },
                                         "example": [
-                                            "ARRAY_AGG(highway) as alias",
-                                            "min(attribute_name)",
-                                            "max(attribute_name)",
-                                            "avg(attribute_name)",
-                                            "count(attribute_name)",
-                                            "sum(attribute_name)"
+                                            "count(*) as lamp_count",
+                                            "ARRAY_AGG(DISTINCT ext:pole_asset_id) as lamp_pole_ids",
+                                            "MAX(surface) as street_surface",
+                                            "MAX(length::numeric) as street_segment_length",
+                                            "MAX(ext:ramp_width_m::numeric) as ramp_width_m",
+                                            "CASE WHEN MAX(ext:install_year::int) < 2015 THEN 'review' ELSE 'ok' END as marking_review"
                                         ]
                                     },
                                     "assignment_method": {
@@ -2527,6 +2529,142 @@
                                     "source_dimension",
                                     "target_dimension"
                                 ]
+                            },
+                            "examples": {
+                                "street_lighting_along_sidewalks": {
+                                    "summary": "Street lighting along each sidewalk",
+                                    "description": "Question: how well lit is each sidewalk? Counts the street lamps within 4 m of each concrete sidewalk edge, keeping only lamps along the middle of the edge (20% to 90% of its length) so a lamp at a corner is not credited to every edge that meets there. Each sidewalk gets `ext:lamp_count` and `ext:lamp_pole_ids`. `default` keeps every lamp in range, so one lamp can count for two parallel sidewalk edges.",
+                                    "value": {
+                                        "target_dataset_id": "fa8e12ea-6b0c-4d3e-8b38-5b87b268e76b",
+                                        "source_dataset_id": "0d661b69495d47fb838862edf699fe09",
+                                        "target_dimension": "edge",
+                                        "source_dimension": "point",
+                                        "join_condition": "ST_DWithin(geometry_target, geometry_source, 4) AND ST_LineLocatePoint(geometry_target, geometry_source) BETWEEN 0.2 AND 0.9",
+                                        "join_filter_target": "highway='footway' AND footway='sidewalk' AND surface='concrete'",
+                                        "join_filter_source": "highway='street_lamp'",
+                                        "aggregate": [
+                                            "count(*) as lamp_count",
+                                            "ARRAY_AGG(DISTINCT ext:pole_asset_id) as lamp_pole_ids"
+                                        ],
+                                        "assignment_method": "default"
+                                    }
+                                },
+                                "curb_ramps_to_kerbs": {
+                                    "summary": "Attach each curb ramp survey record to one kerb",
+                                    "description": "Question: what are the measured width and slope of the ramp at each lowered kerb with tactile paving? Matches a city curb-ramp survey (points carrying `ext:ramp_width_m`, `ext:running_slope_pct` and `ext:survey_id`) to the kerb nodes of the network. `exclusive` gives each kerb at most one ramp and each ramp to at most one kerb, the closest pair first, so ramps at a corner are not double-counted. Tag values are text, so they are cast to numbers.",
+                                    "value": {
+                                        "target_dataset_id": "fa8e12ea-6b0c-4d3e-8b38-5b87b268e76b",
+                                        "source_dataset_id": "0d661b69495d47fb838862edf699fe09",
+                                        "target_dimension": "node",
+                                        "source_dimension": "point",
+                                        "join_condition": "ST_DWithin(geometry_target, geometry_source, 3)",
+                                        "join_filter_target": "barrier='kerb' AND kerb='lowered' AND tactile_paving='yes'",
+                                        "join_filter_source": "ext:ramp_width_m IS NOT NULL",
+                                        "aggregate": [
+                                            "MAX(ext:ramp_width_m::numeric) as ramp_width_m",
+                                            "MAX(ext:running_slope_pct::numeric) as ramp_running_slope_pct",
+                                            "ARRAY_AGG(ext:survey_id) as ramp_survey_id"
+                                        ],
+                                        "assignment_method": "exclusive"
+                                    }
+                                },
+                                "sidewalk_street_name_and_side": {
+                                    "summary": "Name the street each sidewalk runs along, and which side it is on",
+                                    "description": "Question: which street does this sidewalk belong to, and is it on the left or right of the sidewalk's drawn direction? Joins sidewalks to road edges within 15 m. `shared` picks the closest road for each sidewalk; one road serves the sidewalks on both its sides. With one road per sidewalk, `MAX` simply returns that road's value, and the `CASE` expression tests a one-sided buffer of the sidewalk against the road geometry.",
+                                    "value": {
+                                        "target_dataset_id": "fa8e12ea-6b0c-4d3e-8b38-5b87b268e76b",
+                                        "source_dataset_id": "0d661b69495d47fb838862edf699fe09",
+                                        "target_dimension": "edge",
+                                        "source_dimension": "edge",
+                                        "join_condition": "ST_DWithin(geometry_target, geometry_source, 15)",
+                                        "join_filter_target": "highway='footway' AND footway='sidewalk'",
+                                        "join_filter_source": "highway='primary' OR highway='secondary' OR highway='tertiary' OR highway='residential'",
+                                        "aggregate": [
+                                            "MAX(name) as street_name",
+                                            "MAX(highway) as street_class",
+                                            "MAX(surface) as street_surface",
+                                            "MAX(length::numeric) as street_segment_length",
+                                            "MAX(ext:speed_limit_mph::int) as street_speed_limit_mph",
+                                            "CASE WHEN BOOL_OR(ST_Intersects(ST_Buffer(geometry_target, 15, 'side=left'), geometry_source)) THEN 'left' ELSE 'right' END as street_side"
+                                        ],
+                                        "assignment_method": "shared"
+                                    }
+                                },
+                                "crossing_markings_from_inventory": {
+                                    "summary": "Crosswalk markings from a city inventory, active records only",
+                                    "description": "Question: how is each crossing marked, and is the paint due for review? Joins crossing edges to a crosswalk-marking inventory (lines). The join condition uses an extension tag of the source (`source.ext:status`) so retired records never match. The `CASE` flags crossings whose newest marking was installed before 2015.",
+                                    "value": {
+                                        "target_dataset_id": "fa8e12ea-6b0c-4d3e-8b38-5b87b268e76b",
+                                        "source_dataset_id": "0d661b69495d47fb838862edf699fe09",
+                                        "target_dimension": "edge",
+                                        "source_dimension": "line",
+                                        "join_condition": "ST_Intersects(ST_Buffer(geometry_target, 3), geometry_source) AND source.ext:status = 'active'",
+                                        "join_filter_target": "highway='footway' AND footway='crossing' AND surface='asphalt'",
+                                        "join_filter_source": "",
+                                        "aggregate": [
+                                            "ARRAY_AGG(DISTINCT ext:marking_type) as crossing_markings",
+                                            "MAX(ext:install_year::int) as marking_install_year",
+                                            "CASE WHEN MAX(ext:install_year::int) < 2015 THEN 'review' ELSE 'ok' END as marking_review"
+                                        ],
+                                        "assignment_method": "default"
+                                    }
+                                },
+                                "nearest_bus_stop": {
+                                    "summary": "Nearest bus stop and distance for each sidewalk",
+                                    "description": "Question: how far is each sidewalk from transit? Joins sidewalks to a transit agency's stops, loaded as points with extension tags (`ext:stop_type`, `ext:stop_id`, `ext:shelter`), within 100 m. `shared` keeps the closest stop per sidewalk (a stop serves many sidewalks). The distance is computed in the aggregate from the join geometries, and `(ARRAY_AGG(... ORDER BY ...))[1]` picks the stop id of the closest match.",
+                                    "value": {
+                                        "target_dataset_id": "fa8e12ea-6b0c-4d3e-8b38-5b87b268e76b",
+                                        "source_dataset_id": "0d661b69495d47fb838862edf699fe09",
+                                        "target_dimension": "edge",
+                                        "source_dimension": "point",
+                                        "join_condition": "ST_DWithin(geometry_target, geometry_source, 100)",
+                                        "join_filter_target": "highway='footway' AND footway='sidewalk'",
+                                        "join_filter_source": "ext:stop_type='bus'",
+                                        "aggregate": [
+                                            "MIN(ST_Distance(geometry_target, geometry_source))::int as bus_stop_distance",
+                                            "(ARRAY_AGG(ext:stop_id ORDER BY ST_Distance(geometry_target, geometry_source)))[1] as bus_stop_id",
+                                            "BOOL_OR(ext:shelter = 'yes') as bus_stop_has_shelter"
+                                        ],
+                                        "assignment_method": "shared"
+                                    }
+                                },
+                                "fill_gaps_from_second_source": {
+                                    "summary": "Fill gaps left by an earlier join from a second source",
+                                    "description": "Question: which sidewalks still have no lighting data after joining the city's street lamps? Runs on the output of the *Street lighting* example and only considers sidewalks without `ext:lamp_count`, joining them to a utility's power poles that carry a light. A bare `ext:` tag in a filter reads that side's features, and works with any operator (`IS NULL`, `IN`, `LIKE`).",
+                                    "value": {
+                                        "target_dataset_id": "fa8e12ea-6b0c-4d3e-8b38-5b87b268e76b",
+                                        "source_dataset_id": "0d661b69495d47fb838862edf699fe09",
+                                        "target_dimension": "edge",
+                                        "source_dimension": "point",
+                                        "join_condition": "ST_DWithin(geometry_target, geometry_source, 4)",
+                                        "join_filter_target": "highway='footway' AND footway='sidewalk' AND ext:lamp_count IS NULL",
+                                        "join_filter_source": "power='pole' AND ext:has_light IN ('yes', 'shared')",
+                                        "aggregate": [
+                                            "count(*) as utility_lamp_count",
+                                            "ARRAY_AGG(DISTINCT ext:owner) as lamp_owner"
+                                        ],
+                                        "assignment_method": "default"
+                                    }
+                                },
+                                "benches_in_pedestrian_zones": {
+                                    "summary": "Seating inside pedestrian plazas",
+                                    "description": "Question: where can people rest in each plaza? Counts benches (`amenity='bench'`) inside each pedestrian zone, and uses the benches' extension tags for backrests and materials. Small zones are skipped with a geometry test in the target filter.",
+                                    "value": {
+                                        "target_dataset_id": "fa8e12ea-6b0c-4d3e-8b38-5b87b268e76b",
+                                        "source_dataset_id": "0d661b69495d47fb838862edf699fe09",
+                                        "target_dimension": "zone",
+                                        "source_dimension": "point",
+                                        "join_condition": "ST_Contains(geometry_target, geometry_source)",
+                                        "join_filter_target": "highway='pedestrian' AND ST_Area(geometry_target) > 200",
+                                        "join_filter_source": "amenity='bench'",
+                                        "aggregate": [
+                                            "count(*) as bench_count",
+                                            "SUM(CASE WHEN ext:backrest = 'yes' THEN 1 ELSE 0 END) as benches_with_backrest",
+                                            "ARRAY_AGG(DISTINCT ext:material) as bench_materials"
+                                        ],
+                                        "assignment_method": "default"
+                                    }
+                                }
                             }
                         }
                     },
