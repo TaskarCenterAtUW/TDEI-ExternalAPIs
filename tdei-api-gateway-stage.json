@@ -2230,7 +2230,7 @@
                     "OSW"
                 ],
                 "summary": "Returns a subgraph dataset that falls within a specified bounding box",
-                "description": "When provided with a tdei_dataset_id, this request returns a subgraph dataset that falls within a specified bounding box defined by the coordinates (xmin, ymin, ymax, xmax). The response includes a `job_id` for tracking the request.To check the request status, refer to the location header in the response, which provides the URL for the status API endpoint.",
+                "description": "When provided with a tdei_dataset_id, this request returns a subgraph dataset that falls within a specified bounding box defined by the coordinates (xmin, ymin, ymax, xmax). The response includes a `job_id` for tracking the request.To check the request status, refer to the location header in the response, which provides the URL for the status API endpoint.\n\n### Saving the result as a dataset (optional)\n\nBy default the job's result is only available as a file to download. To also add it to TDEI as a new OSW dataset, include:\n\n| Parameter | Value |\n|---|---|\n| `register_dataset` | `yes` (default `no`) |\n| `project_group_id` | The project group that will own the new dataset |\n| `service_id` | An OSW service in that project group |\n\nThis is available only when `file_type` is `osw`. You need the POC or OSW data generator role in that project group.\n\nThe new dataset is added in **Pre-Release** status as `<dataset name>_bbox_<job_id>`, version `1.0`, with generated metadata. When the job is `COMPLETED`, `response_props.tdei_dataset_id` in the job details is the new dataset's id; the result file can still be downloaded. To publish it, first complete its metadata (for example `valid_from` and `valid_to`) with `PUT /api/v1/metadata/{tdei_dataset_id}`, then call `POST /api/v1/osw/publish/{tdei_dataset_id}`.",
                 "operationId": "datasetBbox",
                 "parameters": [
                     {
@@ -2275,6 +2275,41 @@
                             -122.116939,
                             47.65387
                         ]
+                    },
+                    {
+                        "name": "register_dataset",
+                        "in": "query",
+                        "required": false,
+                        "description": "`yes` to also save the result as a new Pre-Release OSW dataset in `project_group_id` / `service_id`. `no` (default): the result is only available as a download. Available only when `file_type` is `osw`.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "yes",
+                                "no"
+                            ],
+                            "default": "no",
+                            "example": "yes"
+                        }
+                    },
+                    {
+                        "name": "project_group_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "The project group that will own the new dataset. Required when `register_dataset` is `yes`.",
+                        "schema": {
+                            "type": "string",
+                            "example": "5e339544-3b12-40a5-8acd-78c66d1fa981"
+                        }
+                    },
+                    {
+                        "name": "service_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "The OSW service, in `project_group_id`, to add the new dataset to. Required when `register_dataset` is `yes`.",
+                        "schema": {
+                            "type": "string",
+                            "example": "f9f6b1a8-4d2c-4c1e-9a5e-2b6f0d3c7e11"
+                        }
                     }
                 ],
                 "responses": {
@@ -2297,13 +2332,16 @@
                         }
                     },
                     "400": {
-                        "description": "Missing input/Dataset type is not of type OSW/Invalid bbox input."
+                        "description": "Missing input/Dataset type is not of type OSW/Invalid bbox input. When saving the result as a dataset: `project_group_id` or `service_id` is missing, `register_dataset` is not `yes` or `no`, or the service is not an OSW service in that project group, or `file_type` is not `osw`."
                     },
                     "401": {
                         "description": "Unauthenticated request. Check your access token."
                     },
+                    "403": {
+                        "description": "You do not have permission to add OSW datasets to `project_group_id` (POC or OSW data generator role required)."
+                    },
                     "404": {
-                        "description": "tdei_dataset_id doesn't exist in the system."
+                        "description": "tdei_dataset_id doesn't exist in the system. When saving the result as a dataset, also returned if `project_group_id` or `service_id` does not exist."
                     },
                     "500": {
                         "description": "An Internal server error occured"
@@ -2395,7 +2433,7 @@
                     "OSW"
                 ],
                 "summary": "Performs a spatial join operation between two datasets within the TDEI system.",
-                "description": "Performs a spatial join operation between two datasets within the TDEI system. It involves two datasets, target and source, specifying the spatial dimension entities of each to be joined, such as edges, nodes, zones, points, lines, or polygons. The join operation is guided by specified conditions that define how the geometries of the two datasets interact, typically involving spatial functions like intersections. Additionally, filters can be applied to both datasets to refine the data involved in the join. Aggregate functions are also defined to associate the attributes from source to target dataset entity.The geometry column for data elements is specified as `geometry_target` and `geometry_source`.Eg: Find all light poles in source dataset within 5 m of an edge in target dataset, and associate the attribute highway from source dataset with each edge in target dataset. The response includes a `job_id` for tracking the request.To check the request status, refer to the location header in the response, which provides the URL for the status API endpoint.",
+                "description": "Performs a spatial join operation between two datasets within the TDEI system. It involves two datasets, target and source, specifying the spatial dimension entities of each to be joined, such as edges, nodes, zones, points, lines, or polygons. The join operation is guided by specified conditions that define how the geometries of the two datasets interact, typically involving spatial functions like intersections. Additionally, filters can be applied to both datasets to refine the data involved in the join. Aggregate functions are also defined to associate the attributes from source to target dataset entity.The geometry column for data elements is specified as `geometry_target` and `geometry_source`.For example: count the street lamps within 4 m of each sidewalk and record their pole ids on the sidewalk. The response includes a `job_id` for tracking the request.To check the request status, refer to the location header in the response, which provides the URL for the status API endpoint.\n\n### Writing the condition, filters and aggregates\n\n`join_condition`, the two filters and each `aggregate` are PostgreSQL/PostGIS fragments, so any PostGIS function, `CASE`, cast or subquery can be used. Extension tags (`ext:<key>`) can be used in all of them. A fragment that changes data, contains more than one statement or a comment, or calls a system function is rejected with 400. See the request examples for common accessibility questions.\n\n### Saving the result as a dataset (optional)\n\nBy default the job's result is only available as a file to download. To also add it to TDEI as a new OSW dataset, include:\n\n| Parameter | Value |\n|---|---|\n| `register_dataset` | `yes` (default `no`) |\n| `project_group_id` | The project group that will own the new dataset |\n| `service_id` | An OSW service in that project group |\n\nYou need the POC or OSW data generator role in that project group.\n\nThe new dataset is added in **Pre-Release** status as `<target dataset name>_spatial-join_<source dataset name>_<job_id>`, version `1.0`, with generated metadata. When the job is `COMPLETED`, `response_props.tdei_dataset_id` in the job details is the new dataset's id; the result file can still be downloaded. To publish it, first complete its metadata (for example `valid_from` and `valid_to`) with `PUT /api/v1/metadata/{tdei_dataset_id}`, then call `POST /api/v1/osw/publish/{tdei_dataset_id}`.",
                 "operationId": "osw-spatial-join",
                 "requestBody": {
                     "content": {
@@ -2438,32 +2476,34 @@
                                     },
                                     "join_condition": {
                                         "type": "string",
-                                        "example": "ST_Intersects(ST_Buffer(geometry_target, 5), geometry_source)",
-                                        "description": "Condition on which target and source geometry will join. geometry_target & geometry_source are constant variable representing the element geometry.\n"
+                                        "example": "ST_DWithin(geometry_target, geometry_source, 4) AND source.ext:status = 'active'",
+                                        "description": "PostgreSQL/PostGIS condition that decides which source features match a target feature, for example `ST_DWithin(geometry_target, geometry_source, 5)`. `geometry_target` and `geometry_source` are the two features' geometries. Extension tags must name their side: `target.ext:<key>` or `source.ext:<key>` (for example `source.ext:status = 'active'`). Tag values are text; cast them to compare as numbers (`source.ext:width::numeric > 1.2`). Geometries are in Web Mercator (EPSG:3857), so distances are in its metre units, which are larger than ground metres away from the equator."
                                     },
                                     "join_filter_target": {
                                         "type": "string",
-                                        "description": "Target attribute filters. These can be any valid attributes defined in the OpenSidewalks schema for the entity.",
-                                        "default": "highway='footway' AND footway='sidewalk'"
+                                        "description": "Optional condition on the target features; only those that pass take part. OpenSidewalks tags such as `highway`, `footway`, `surface`, `barrier` or `kerb` are compared as text with `=`, `!=`, `<`, `>`, `<=` or `>=` (for example `highway='footway' AND footway='sidewalk' AND surface='concrete'`). Extension tags are written `ext:<key>` and work with any operator (`ext:surveyed IS NULL`, `ext:zone IN ('A', 'B')`). `geometry_target` can be used too (`ST_Length(geometry_target) > 10`). Combine with `AND`, `OR` and parentheses. Casts (`::numeric`) and OpenSidewalks tags whose name contains a colon (such as `crossing:markings`) are not supported in filters.",
+                                        "default": "highway='footway' AND footway='sidewalk'",
+                                        "example": "highway='footway' AND footway='sidewalk'"
                                     },
                                     "join_filter_source": {
                                         "type": "string",
-                                        "description": "Source attribute filters, These can be any valid attributes defined in the OpenSidewalks schema for the entity",
-                                        "default": "highway='street_lamp'"
+                                        "description": "Optional condition on the source features; only those that pass take part. Same rules as `join_filter_target`, with `geometry_source` for the geometry (for example `highway='street_lamp'` or `power='pole' AND ext:has_light IN ('yes', 'shared')`).",
+                                        "default": "highway='street_lamp'",
+                                        "example": "highway='street_lamp'"
                                     },
                                     "aggregate": {
                                         "type": "array",
-                                        "description": "Agrregate function for attribute. Attribute information to be pulled along from source and attach to target dataset entity. All attribute_name/alias will be prefixed with 'ext:'",
+                                        "description": "What to copy onto each target feature from the source features it matched. Each item is one PostgreSQL aggregate expression followed by `as <name>`; the result is written on the target as `ext:<name>`. Names inside the expression read the source features' tags: OpenSidewalks tags by name (`highway`, `footway`, `surface`, `length`, `name`, `_id`) and extension tags as `ext:<key>`. Tag values are text; cast them for numbers (`MAX(ext:width::numeric)`).\n\nSupported: any aggregate (`count`, `min`, `max`, `avg`, `sum`, `ARRAY_AGG`, `STRING_AGG`, `BOOL_OR`, ...), `DISTINCT`, `ORDER BY` inside the aggregate, `::` casts, arithmetic, `CASE`, array indexing (`(ARRAY_AGG(...))[1]`), and `geometry_target` / `geometry_source` (for example `MIN(ST_Distance(geometry_target, geometry_source))`). A tag is written only when its value is not empty.",
                                         "items": {
                                             "type": "string"
                                         },
                                         "example": [
-                                            "ARRAY_AGG(highway) as alias",
-                                            "min(attribute_name)",
-                                            "max(attribute_name)",
-                                            "avg(attribute_name)",
-                                            "count(attribute_name)",
-                                            "sum(attribute_name)"
+                                            "count(*) as lamp_count",
+                                            "ARRAY_AGG(DISTINCT ext:pole_asset_id) as lamp_pole_ids",
+                                            "MAX(surface) as street_surface",
+                                            "MAX(length::numeric) as street_segment_length",
+                                            "MAX(ext:ramp_width_m::numeric) as ramp_width_m",
+                                            "CASE WHEN MAX(ext:install_year::int) < 2015 THEN 'review' ELSE 'ok' END as marking_review"
                                         ]
                                     },
                                     "assignment_method": {
@@ -2475,6 +2515,26 @@
                                             "shared"
                                         ],
                                         "default": "default"
+                                    },
+                                    "register_dataset": {
+                                        "type": "string",
+                                        "enum": [
+                                            "yes",
+                                            "no"
+                                        ],
+                                        "default": "no",
+                                        "example": "yes",
+                                        "description": "`yes` to also save the result as a new Pre-Release OSW dataset in `project_group_id` / `service_id`. `no` (default): the result is only available as a download."
+                                    },
+                                    "project_group_id": {
+                                        "type": "string",
+                                        "example": "5e339544-3b12-40a5-8acd-78c66d1fa981",
+                                        "description": "The project group that will own the new dataset. Required when `register_dataset` is `yes`."
+                                    },
+                                    "service_id": {
+                                        "type": "string",
+                                        "example": "f9f6b1a8-4d2c-4c1e-9a5e-2b6f0d3c7e11",
+                                        "description": "The OSW service, in `project_group_id`, to add the new dataset to. Required when `register_dataset` is `yes`."
                                     }
                                 },
                                 "required": [
@@ -2484,6 +2544,142 @@
                                     "source_dimension",
                                     "target_dimension"
                                 ]
+                            },
+                            "examples": {
+                                "street_lighting_along_sidewalks": {
+                                    "summary": "Street lighting along each sidewalk",
+                                    "description": "Question: how well lit is each sidewalk? Counts the street lamps within 4 m of each concrete sidewalk edge, keeping only lamps along the middle of the edge (20% to 90% of its length) so a lamp at a corner is not credited to every edge that meets there. Each sidewalk gets `ext:lamp_count` and `ext:lamp_pole_ids`. `default` keeps every lamp in range, so one lamp can count for two parallel sidewalk edges.",
+                                    "value": {
+                                        "target_dataset_id": "fa8e12ea-6b0c-4d3e-8b38-5b87b268e76b",
+                                        "source_dataset_id": "0d661b69495d47fb838862edf699fe09",
+                                        "target_dimension": "edge",
+                                        "source_dimension": "point",
+                                        "join_condition": "ST_DWithin(geometry_target, geometry_source, 4) AND ST_LineLocatePoint(geometry_target, geometry_source) BETWEEN 0.2 AND 0.9",
+                                        "join_filter_target": "highway='footway' AND footway='sidewalk' AND surface='concrete'",
+                                        "join_filter_source": "highway='street_lamp'",
+                                        "aggregate": [
+                                            "count(*) as lamp_count",
+                                            "ARRAY_AGG(DISTINCT ext:pole_asset_id) as lamp_pole_ids"
+                                        ],
+                                        "assignment_method": "default"
+                                    }
+                                },
+                                "curb_ramps_to_kerbs": {
+                                    "summary": "Attach each curb ramp survey record to one kerb",
+                                    "description": "Question: what are the measured width and slope of the ramp at each lowered kerb with tactile paving? Matches a city curb-ramp survey (points carrying `ext:ramp_width_m`, `ext:running_slope_pct` and `ext:survey_id`) to the kerb nodes of the network. `exclusive` gives each kerb at most one ramp and each ramp to at most one kerb, the closest pair first, so ramps at a corner are not double-counted. Tag values are text, so they are cast to numbers.",
+                                    "value": {
+                                        "target_dataset_id": "fa8e12ea-6b0c-4d3e-8b38-5b87b268e76b",
+                                        "source_dataset_id": "0d661b69495d47fb838862edf699fe09",
+                                        "target_dimension": "node",
+                                        "source_dimension": "point",
+                                        "join_condition": "ST_DWithin(geometry_target, geometry_source, 3)",
+                                        "join_filter_target": "barrier='kerb' AND kerb='lowered' AND tactile_paving='yes'",
+                                        "join_filter_source": "ext:ramp_width_m IS NOT NULL",
+                                        "aggregate": [
+                                            "MAX(ext:ramp_width_m::numeric) as ramp_width_m",
+                                            "MAX(ext:running_slope_pct::numeric) as ramp_running_slope_pct",
+                                            "ARRAY_AGG(ext:survey_id) as ramp_survey_id"
+                                        ],
+                                        "assignment_method": "exclusive"
+                                    }
+                                },
+                                "sidewalk_street_name_and_side": {
+                                    "summary": "Name the street each sidewalk runs along, and which side it is on",
+                                    "description": "Question: which street does this sidewalk belong to, and is it on the left or right of the sidewalk's drawn direction? Joins sidewalks to road edges within 15 m. `shared` picks the closest road for each sidewalk; one road serves the sidewalks on both its sides. With one road per sidewalk, `MAX` simply returns that road's value, and the `CASE` expression tests a one-sided buffer of the sidewalk against the road geometry.",
+                                    "value": {
+                                        "target_dataset_id": "fa8e12ea-6b0c-4d3e-8b38-5b87b268e76b",
+                                        "source_dataset_id": "0d661b69495d47fb838862edf699fe09",
+                                        "target_dimension": "edge",
+                                        "source_dimension": "edge",
+                                        "join_condition": "ST_DWithin(geometry_target, geometry_source, 15)",
+                                        "join_filter_target": "highway='footway' AND footway='sidewalk'",
+                                        "join_filter_source": "highway='primary' OR highway='secondary' OR highway='tertiary' OR highway='residential'",
+                                        "aggregate": [
+                                            "MAX(name) as street_name",
+                                            "MAX(highway) as street_class",
+                                            "MAX(surface) as street_surface",
+                                            "MAX(length::numeric) as street_segment_length",
+                                            "MAX(ext:speed_limit_mph::int) as street_speed_limit_mph",
+                                            "CASE WHEN BOOL_OR(ST_Intersects(ST_Buffer(geometry_target, 15, 'side=left'), geometry_source)) THEN 'left' ELSE 'right' END as street_side"
+                                        ],
+                                        "assignment_method": "shared"
+                                    }
+                                },
+                                "crossing_markings_from_inventory": {
+                                    "summary": "Crosswalk markings from a city inventory, active records only",
+                                    "description": "Question: how is each crossing marked, and is the paint due for review? Joins crossing edges to a crosswalk-marking inventory (lines). The join condition uses an extension tag of the source (`source.ext:status`) so retired records never match. The `CASE` flags crossings whose newest marking was installed before 2015.",
+                                    "value": {
+                                        "target_dataset_id": "fa8e12ea-6b0c-4d3e-8b38-5b87b268e76b",
+                                        "source_dataset_id": "0d661b69495d47fb838862edf699fe09",
+                                        "target_dimension": "edge",
+                                        "source_dimension": "line",
+                                        "join_condition": "ST_Intersects(ST_Buffer(geometry_target, 3), geometry_source) AND source.ext:status = 'active'",
+                                        "join_filter_target": "highway='footway' AND footway='crossing' AND surface='asphalt'",
+                                        "join_filter_source": "",
+                                        "aggregate": [
+                                            "ARRAY_AGG(DISTINCT ext:marking_type) as crossing_markings",
+                                            "MAX(ext:install_year::int) as marking_install_year",
+                                            "CASE WHEN MAX(ext:install_year::int) < 2015 THEN 'review' ELSE 'ok' END as marking_review"
+                                        ],
+                                        "assignment_method": "default"
+                                    }
+                                },
+                                "nearest_bus_stop": {
+                                    "summary": "Nearest bus stop and distance for each sidewalk",
+                                    "description": "Question: how far is each sidewalk from transit? Joins sidewalks to a transit agency's stops, loaded as points with extension tags (`ext:stop_type`, `ext:stop_id`, `ext:shelter`), within 100 m. `shared` keeps the closest stop per sidewalk (a stop serves many sidewalks). The distance is computed in the aggregate from the join geometries, and `(ARRAY_AGG(... ORDER BY ...))[1]` picks the stop id of the closest match.",
+                                    "value": {
+                                        "target_dataset_id": "fa8e12ea-6b0c-4d3e-8b38-5b87b268e76b",
+                                        "source_dataset_id": "0d661b69495d47fb838862edf699fe09",
+                                        "target_dimension": "edge",
+                                        "source_dimension": "point",
+                                        "join_condition": "ST_DWithin(geometry_target, geometry_source, 100)",
+                                        "join_filter_target": "highway='footway' AND footway='sidewalk'",
+                                        "join_filter_source": "ext:stop_type='bus'",
+                                        "aggregate": [
+                                            "MIN(ST_Distance(geometry_target, geometry_source))::int as bus_stop_distance",
+                                            "(ARRAY_AGG(ext:stop_id ORDER BY ST_Distance(geometry_target, geometry_source)))[1] as bus_stop_id",
+                                            "BOOL_OR(ext:shelter = 'yes') as bus_stop_has_shelter"
+                                        ],
+                                        "assignment_method": "shared"
+                                    }
+                                },
+                                "fill_gaps_from_second_source": {
+                                    "summary": "Fill gaps left by an earlier join from a second source",
+                                    "description": "Question: which sidewalks still have no lighting data after joining the city's street lamps? Runs on the output of the *Street lighting* example and only considers sidewalks without `ext:lamp_count`, joining them to a utility's power poles that carry a light. A bare `ext:` tag in a filter reads that side's features, and works with any operator (`IS NULL`, `IN`, `LIKE`).",
+                                    "value": {
+                                        "target_dataset_id": "fa8e12ea-6b0c-4d3e-8b38-5b87b268e76b",
+                                        "source_dataset_id": "0d661b69495d47fb838862edf699fe09",
+                                        "target_dimension": "edge",
+                                        "source_dimension": "point",
+                                        "join_condition": "ST_DWithin(geometry_target, geometry_source, 4)",
+                                        "join_filter_target": "highway='footway' AND footway='sidewalk' AND ext:lamp_count IS NULL",
+                                        "join_filter_source": "power='pole' AND ext:has_light IN ('yes', 'shared')",
+                                        "aggregate": [
+                                            "count(*) as utility_lamp_count",
+                                            "ARRAY_AGG(DISTINCT ext:owner) as lamp_owner"
+                                        ],
+                                        "assignment_method": "default"
+                                    }
+                                },
+                                "benches_in_pedestrian_zones": {
+                                    "summary": "Seating inside pedestrian plazas",
+                                    "description": "Question: where can people rest in each plaza? Counts benches (`amenity='bench'`) inside each pedestrian zone, and uses the benches' extension tags for backrests and materials. Small zones are skipped with a geometry test in the target filter.",
+                                    "value": {
+                                        "target_dataset_id": "fa8e12ea-6b0c-4d3e-8b38-5b87b268e76b",
+                                        "source_dataset_id": "0d661b69495d47fb838862edf699fe09",
+                                        "target_dimension": "zone",
+                                        "source_dimension": "point",
+                                        "join_condition": "ST_Contains(geometry_target, geometry_source)",
+                                        "join_filter_target": "highway='pedestrian' AND ST_Area(geometry_target) > 200",
+                                        "join_filter_source": "amenity='bench'",
+                                        "aggregate": [
+                                            "count(*) as bench_count",
+                                            "SUM(CASE WHEN ext:backrest = 'yes' THEN 1 ELSE 0 END) as benches_with_backrest",
+                                            "ARRAY_AGG(DISTINCT ext:material) as bench_materials"
+                                        ],
+                                        "assignment_method": "default"
+                                    }
+                                }
                             }
                         }
                     },
@@ -2509,16 +2705,16 @@
                         }
                     },
                     "400": {
-                        "description": "Missing input or target dataset or source dataset type is not OSW."
+                        "description": "Missing input or target dataset or source dataset type is not OSW. When saving the result as a dataset: `project_group_id` or `service_id` is missing, `register_dataset` is not `yes` or `no`, or the service is not an OSW service in that project group."
                     },
                     "401": {
                         "description": "Unauthenticated request. Check your access token."
                     },
                     "403": {
-                        "description": "User unauthorized to perform the action."
+                        "description": "User unauthorized to perform the action. You do not have permission to add OSW datasets to `project_group_id` (POC or OSW data generator role required)."
                     },
                     "404": {
-                        "description": "source_dataset_id or target_dataset_id doesn't exist in the system."
+                        "description": "source_dataset_id or target_dataset_id doesn't exist in the system. When saving the result as a dataset, also returned if `project_group_id` or `service_id` does not exist."
                     },
                     "500": {
                         "description": "An Internal server error occured"
@@ -2595,7 +2791,7 @@
                     "OSW"
                 ],
                 "summary": "Unions two OSW datasets into one, as the config directs.",
-                "description": "Combines two OpenSidewalks (OSW) datasets into **one new dataset**, as the request's `config` directs: which nodes to **snap** together, which duplicate edges to **dedup**, which kinds of way to **connect**, and how to merge zones and extension features.\n\nThe request returns a `job_id` straight away; the union runs in the background (see *Tracking the job* below).\n\n**Nothing is implicit.** Every snap, dedup and junction comes from `config`. With no `config`, the output is the two datasets combined, unchanged. The 4.x parameters `proximity` and `entity_filters` are no longer accepted (see *Moving from 4.x*).\n\n---\n\n## 1. Dataset order\n\n| Parameter | Role |\n|---|---|\n| `tdei_dataset_id_one` (**DS1**) | The default **anchor**: where a node moves or a duplicate is dropped, DS1's stays. |\n| `tdei_dataset_id_two` (**DS2**) | Moved onto DS1 or dropped where it duplicates DS1; everything else is added. |\n\nA snap or dedup rule can set `\"anchor\": \"ds2\"` to reverse this for that rule. Connect rules work in both directions. The two ids must be different datasets.\n\n---\n\n## 2. `config` — four sections\n\n| Section | What it does | Modes |\n|---|---|---|\n| `snap` | Joins a DS1 node and a DS2 node of the same type within a distance; the non-anchor node moves onto the anchor node. | `off`, `default`, `custom` |\n| `dedup` | Removes an edge that duplicates an anchor edge (whole edges only, never trimmed). | `off`, `default`, `custom` |\n| `connect` | Makes junctions between two kinds of way: a node on one line (split there) and, across a gap, a short connector edge. Nothing moves. | `off`, `default`, `custom` |\n| `extensions` | Merges zones and extension points, lines and polygons. | `off`, `default` |\n\n- `off`, or the section left out: the stage does nothing.\n- `default`: the published rule set (section 3) at the section's `proximity` (0.5 m when not given).\n- `custom`: only the rules listed, in the order listed. **The first rule that matches a location takes it**; later rules skip it.\n\nStages always run in this order: snap → dedup → connect → stranding guard → zones and extensions → output.\n\n---\n\n## 3. Default rule sets\n\n| Section | Rules, in order |\n|---|---|\n| `snap` | Nodes at exactly the same spot join, whatever their type (`coincident`); then `crossing`, `pedestrian`, `living_street`, `road` and `other` nodes each join their own kind within `proximity`. Anchor DS1, attributes `merge`. |\n| `dedup` | `crossing`, `pedestrian`, `living_street`, `road` and `other` edges, each against its own kind: a duplicate when at least 80% of it (`min_overlap` 0.8) lies within `proximity` of an anchor edge and its direction is within 30° (`max_angle`) of it. Anchor DS1. |\n| `connect` | `road-crossing` (crossing → road, `point`), `crossing-sidewalk`, `crossing-living-street`, `pedestrian-pedestrian`, `living-street-living-street`, `crossing-crossing` (all `geometry`), at `proximity`, without tags. |\n| `extensions` | All four types enabled: points within 0.5 m, lines with 70% of their length within 0.5 m, polygons and zones covering more than 70% of the DS1 one. |\n\nNo default rule joins a road and a sidewalk, a sidewalk and a living street, or a crossing and a plain footway; add a custom rule for those.\n\n---\n\n## 4. Custom rules\n\n### snap\n\n| Field | Default | Meaning |\n|---|---|---|\n| `type` | required | Which nodes the rule joins; both nodes must match. |\n| `proximity` | the section's, else 0.5 | Maximum distance in metres, 0 to 5 (0 = the same spot only). |\n| `anchor` | `ds1` | Which dataset's node stays put. |\n| `attributes` | `merge` | `merge`: the anchor's values win and keys only the other node has are added. `anchor_only`: nothing is added. |\n| `coincident` (section) | on in `default`, off in `custom` | Join nodes at exactly the same spot, whatever their type. |\n| `others` (section, `custom` only) | none | Distance for node types no rule lists; left out, those do not snap. |\n\nA pair of nodes is governed by the **first rule both match**.\n\n### dedup\n\n| Field | Default | Meaning |\n|---|---|---|\n| `from` | required | The kind of edge that can be removed. |\n| `to` | required | The kind of anchor edge it duplicates (may differ from `from`). |\n| `proximity` | the section's, else 0.5 | Width in metres of the corridor around the anchor edge (above 0, at most 5). |\n| `min_overlap` | the section's, else 0.8 | Share of the edge's length that must lie inside the corridor (above 0, at most 1). |\n| `max_angle` | the section's, else 30 | Degrees the edge's direction may differ from the anchor edge's (above 0, at most 90). An edge joining the same two nodes as an anchor edge is a duplicate at any angle. |\n| `anchor` | `ds1` | Which dataset's edge survives. |\n\n### connect\n\n| Field | Default | Meaning |\n|---|---|---|\n| `name` | required | Unique within the stage; written on everything the rule creates. |\n| `from` | required | Line A: the line whose end joins, or the line that crosses. |\n| `to` | required | Line B: the line that is split. |\n| `operation` | required | `point`: where A crosses B with no shared node, a node is made and both are split; an end of A that stops short of B gets a node on B and a connector. `geometry`: an end of A within reach of B gets a node on B (B is split there) and a connector to it; an end that crosses B and stops just beyond it meets B where it crosses. |\n| `proximity` | the section's, else 0.5 | Largest gap in metres between A's end and B (above 0, at most 5). |\n| `node_tags` | none | Tags written on the junction node the rule makes or reuses. Existing values win; a differing rule value is recorded in `ext:union_audit_<key>`. |\n| `edge_tags` | none | Tags written on the connector edges the rule adds. |\n\nStandard OSW keys in `node_tags` / `edge_tags` are written as given; any other key is written as `ext:<key>`. `_id`, `_u_id`, `_v_id`, `_w_id` and `ext:union_*` cannot be set.\n\n### extensions\n\nOne block per type; every block and every key is optional.\n\n| Block | Settings (default) | When enabled |\n|---|---|---|\n| `points` | `enabled` (true), `proximity` (0.5) | A DS2 point joins a DS1 point of the same type (same tags, ignoring `ext:*`) within `proximity`. DS1 values win; DS2-only keys are added; every DS2 value is kept in `ext:union_audit_<key>`. |\n| `lines` | `enabled` (true), `proximity` (0.5), `min_overlap` (0.7) | A DS2 line with at least `min_overlap` of its length within `proximity` of a DS1 line joins it; DS2-only keys are added. |\n| `polygons` | `enabled` (true), `min_overlap` (0.7) | A DS2 polygon covering more than `min_overlap` of a DS1 polygon's area merges into it (DS1 outline, DS2-only keys added); one that overlaps less is combined with it into one shape. |\n| `zones` | `enabled` (true), `min_overlap` (0.7) | A DS2 zone covering more than `min_overlap` of a DS1 zone's area is dropped; the DS1 zone is kept. |\n\nA type with `\"enabled\": false` keeps both datasets' copies. Disabling all four is rejected: use `\"mode\": \"off\"`.\n\n---\n\n## 5. Naming a type\n\nThe same way in every rule (`type`, `from`, `to`):\n\n| Form | Matches when | Example |\n|---|---|---|\n| A built-in name | — | `\"crossing\"` |\n| An object | every key matches | `{\"highway\": \"footway\", \"footway\": \"sidewalk\"}` |\n| A list as a value | the key has any of the values | `{\"highway\": [\"primary\", \"residential\"]}` |\n| `\"*\"` as a value | the key is present | `{\"kerb\": \"*\"}` |\n| A list of the above | any of them matches | `[{\"highway\": \"living_street\"}, \"sidewalk\"]` |\n\nBuilt-in names: `crossing` (`highway=footway` with `footway` crossing or traffic_island), `sidewalk` (`highway=footway`, `footway=sidewalk`), `pedestrian` (`highway` footway, pedestrian or steps, not a crossing), `living_street`, `road` (`highway` primary, secondary, tertiary, residential, service, unclassified, trunk or motorway), `other` (none of these). A node takes the types of the edges it lies on, plus its own tags (e.g. `barrier=kerb`).\n\n---\n\n## 6. Rules that always hold\n\nWhatever the config, the union:\n\n- never moves a kerb (`barrier=kerb`), and two kerbs join only at exactly the same spot;\n- never moves anything twice: a node that moved is never a target for another;\n- never joins lines on different levels (`layer`, `level`, `bridge`, `tunnel`);\n- connects only across the two datasets; gaps inside one dataset are left as drawn;\n- never splits a connector an earlier rule made;\n- restores a removed duplicate when removing it would leave another edge hanging (stranding guard);\n- removes an edge whose two ends are both on the anchor network only when the anchor edges inside its corridor already join those ends;\n- drops nodes it left unused; nodes unused in the input are passed through.\n\n---\n\n## 7. Output\n\nThe job produces a zip with the six OSW files (`osw.nodes.geojson`, `osw.edges.geojson`, `osw.zones.geojson`, `osw.points.geojson`, `osw.lines.geojson`, `osw.polygons.geojson`) and **`union_report.json`**: the effective config (every default filled in), per-rule counts, warnings, input and output totals, and seconds per stage.\n\n- **IDs:** nodes keep their stored ids; nodes the union creates get new ids above them. **Edges are renumbered.** `_u_id`, `_v_id` and zone `_w_id` lists refer to output node ids. Provenance tags carry the **original** GeoJSON `_id`s.\n- **Added tags:**\n\n| Tag | On | Meaning |\n|---|---|---|\n| `ext:union_audit_<key>` | joined nodes, merged points, junction nodes | Every other-dataset (or rule) value that differs from the kept value, as `<original _id>-<value>`, comma-separated. |\n| `ext:union_absorbed` | joined nodes; anchor edges | The original ids of the nodes that joined it, or of the duplicate edges it replaced. |\n| `ext:union_confidence` | joined nodes, junction nodes, connectors | 1.0 at the same spot, falling towards 0 at the rule's distance. |\n| `ext:union_rule` | junction nodes, connectors | The connect rule(s) that made or used it, in rule order. |\n\n- Connectors also copy line A's `highway` and `footway`. Split edges keep their own tags.\n- An `ext:*` key holding different JSON types on different features is written as text on all of them.\n\n---\n\n## 8. Validation errors (HTTP 400)\n\nThe config is checked before the job is created; the message names the section, rule and field (`rules[1]` is a stage's first rule). For example:\n\n| Request | Message |\n|---|---|\n| `proximity` or `entity_filters` at the top level | `'proximity' is no longer supported: union 5.0 takes its settings in 'config' (sections snap, dedup, connect, extensions)` |\n| The same dataset twice | `tdei_dataset_id_one and tdei_dataset_id_two must be different datasets` |\n| `{\"snapping\": {...}}` | `Invalid config: unknown section 'snapping'. Allowed sections: snap, dedup, connect, extensions` |\n| A connect rule without `operation` | `config.connect.rules[1].operation: is required — one of point, geometry` |\n| `\"from\": \"sidewalks\"` | `config.dedup.rules[1].from: unknown type name \"sidewalks\" — use a tag match such as {\"highway\": \"footway\"} or one of crossing, sidewalk, pedestrian, living_street, road, other` |\n| `\"proximity\": 9` on a connect rule | `config.connect.rules[1].proximity: must be greater than 0 and at most 5 (got 9)` |\n| `\"max_angle\": 120` | `config.dedup.max_angle: must be greater than 0 and at most 90 (got 120)` |\n| `\"tags\"` on a connect rule | `config.connect.rules[1].tags: a connect rule takes node_tags (for the junction node) and edge_tags (for the connector edge) instead of tags` |\n| A setting next to `\"mode\": \"off\"` | `config.snap: mode off takes no other settings (got \"proximity\")` |\n| `extensions.proximity` (flat key) | `config.extensions.proximity: each type has its own block now — use extensions.points.proximity (and extensions.lines.proximity)` |\n\nLimits: snap `proximity` and `others` 0 to 5 m; every other distance above 0 and at most 5 m; `min_overlap` above 0 and at most 1; `max_angle` above 0 and at most 90; **at most 15 rules per stage**; rule names 1–64 characters without commas, unique within a stage; the whole config at most 64 KB. Unknown keys are rejected, never ignored.\n\n---\n\n## 9. Moving from 4.x\n\n| 4.x | 5.0 |\n|---|---|\n| `proximity: p` | `snap`, `dedup` and `connect` each `{\"mode\": \"default\", \"proximity\": p}`, and `extensions` `{\"mode\": \"default\", \"points\": {\"proximity\": p}, \"lines\": {\"proximity\": p}}` |\n| `entity_filters` edge filters | Custom snap, dedup and connect rules naming those types |\n| `duplicate_buffer_width`, `duplicate_overlap_percentage` | A dedup rule's `proximity` and `min_overlap` (0–1, not 0–100) |\n| line / polygon / zone overlap | `extensions` `lines.min_overlap`, `polygons.min_overlap`, `zones.min_overlap` (0–1) |\n\nThe defaults are close to 4.x, not identical: connect rules add connector edges instead of moving edge ends, and steps 4.x ran implicitly (such as road × crossing nodes) are now named rules listed in the report.\n\n---\n\n## 10. Tracking the job\n\nThe response is a `job_id`, and the `Location` header gives the status URL. Track the job with `GET /api/v1/jobs` (job type `Dataset-Union`). Once its status is `COMPLETED`, download the result with `GET /api/v1/job/download/{job_id}`. A failed job's message includes the reason.",
+                "description": "Combines two OpenSidewalks (OSW) datasets into **one new dataset**, as the request's `config` directs: which nodes to **snap** together, which duplicate edges to **dedup**, which kinds of way to **connect**, and how to merge zones and extension features.\n\nThe request returns a `job_id` straight away; the union runs in the background (see *Tracking the job* below).\n\n**Nothing is implicit.** Every snap, dedup and junction comes from `config`. With no `config`, the output is the two datasets combined, unchanged. The 4.x parameters `proximity` and `entity_filters` are no longer accepted (see *Moving from 4.x*).\n\n---\n\n## 1. Dataset order\n\n| Parameter | Role |\n|---|---|\n| `tdei_dataset_id_one` (**DS1**) | The default **anchor**: where a node moves or a duplicate is dropped, DS1's stays. |\n| `tdei_dataset_id_two` (**DS2**) | Moved onto DS1 or dropped where it duplicates DS1; everything else is added. |\n\nA snap or dedup rule can set `\"anchor\": \"ds2\"` to reverse this for that rule. Connect rules work in both directions. The two ids must be different datasets.\n\n---\n\n## 2. `config` — four sections\n\n| Section | What it does | Modes |\n|---|---|---|\n| `snap` | Joins a DS1 node and a DS2 node of the same type within a distance; the non-anchor node moves onto the anchor node. | `off`, `default`, `custom` |\n| `dedup` | Removes an edge that duplicates an anchor edge (whole edges only, never trimmed). | `off`, `default`, `custom` |\n| `connect` | Makes junctions between two kinds of way: a node on one line (split there) and, across a gap, a short connector edge. Nothing moves. | `off`, `default`, `custom` |\n| `extensions` | Merges zones and extension points, lines and polygons. | `off`, `default` |\n\n- `off`, or the section left out: the stage does nothing.\n- `default`: the published rule set (section 3) at the section's `proximity` (0.5 m when not given).\n- `custom`: only the rules listed, in the order listed. **The first rule that matches a location takes it**; later rules skip it.\n\nStages always run in this order: snap → dedup → connect → stranding guard → zones and extensions → output.\n\n---\n\n## 3. Default rule sets\n\n| Section | Rules, in order |\n|---|---|\n| `snap` | Nodes at exactly the same spot join, whatever their type (`coincident`); then `crossing`, `pedestrian`, `living_street`, `road` and `other` nodes each join their own kind within `proximity`. Anchor DS1, attributes `merge`. |\n| `dedup` | `crossing`, `pedestrian`, `living_street`, `road` and `other` edges, each against its own kind: a duplicate when at least 80% of it (`min_overlap` 0.8) lies within `proximity` of an anchor edge and its direction is within 30° (`max_angle`) of it. Anchor DS1. |\n| `connect` | `road-crossing` (crossing → road, `point`), `crossing-sidewalk`, `crossing-living-street`, `pedestrian-pedestrian`, `living-street-living-street`, `crossing-crossing` (all `geometry`), at `proximity`, without tags. |\n| `extensions` | All four types enabled: points within 0.5 m, lines with 70% of their length within 0.5 m, polygons and zones covering more than 70% of the DS1 one. |\n\nNo default rule joins a road and a sidewalk, a sidewalk and a living street, or a crossing and a plain footway; add a custom rule for those.\n\n---\n\n## 4. Custom rules\n\n### snap\n\n| Field | Default | Meaning |\n|---|---|---|\n| `type` | required | Which nodes the rule joins; both nodes must match. |\n| `proximity` | the section's, else 0.5 | Maximum distance in metres, 0 to 5 (0 = the same spot only). |\n| `anchor` | `ds1` | Which dataset's node stays put. |\n| `attributes` | `merge` | `merge`: the anchor's values win and keys only the other node has are added. `anchor_only`: nothing is added. |\n| `coincident` (section) | on in `default`, off in `custom` | Join nodes at exactly the same spot, whatever their type. |\n| `others` (section, `custom` only) | none | Distance for node types no rule lists; left out, those do not snap. |\n\nA pair of nodes is governed by the **first rule both match**.\n\n### dedup\n\n| Field | Default | Meaning |\n|---|---|---|\n| `from` | required | The kind of edge that can be removed. |\n| `to` | required | The kind of anchor edge it duplicates (may differ from `from`). |\n| `proximity` | the section's, else 0.5 | Width in metres of the corridor around the anchor edge (above 0, at most 5). |\n| `min_overlap` | the section's, else 0.8 | Share of the edge's length that must lie inside the corridor (above 0, at most 1). |\n| `max_angle` | the section's, else 30 | Degrees the edge's direction may differ from the anchor edge's (above 0, at most 90). An edge joining the same two nodes as an anchor edge is a duplicate at any angle. |\n| `anchor` | `ds1` | Which dataset's edge survives. |\n\n### connect\n\n| Field | Default | Meaning |\n|---|---|---|\n| `name` | required | Unique within the stage; written on everything the rule creates. |\n| `from` | required | Line A: the line whose end joins, or the line that crosses. |\n| `to` | required | Line B: the line that is split. |\n| `operation` | required | `point`: where A crosses B with no shared node, a node is made and both are split; an end of A that stops short of B gets a node on B and a connector. `geometry`: an end of A within reach of B gets a node on B (B is split there) and a connector to it; an end that crosses B and stops just beyond it meets B where it crosses. |\n| `proximity` | the section's, else 0.5 | Largest gap in metres between A's end and B (above 0, at most 5). |\n| `node_tags` | none | Tags written on the junction node the rule makes or reuses. Existing values win; a differing rule value is recorded in `ext:union_audit_<key>`. |\n| `edge_tags` | none | Tags written on the connector edges the rule adds. |\n\nStandard OSW keys in `node_tags` / `edge_tags` are written as given; any other key is written as `ext:<key>`. `_id`, `_u_id`, `_v_id`, `_w_id` and `ext:union_*` cannot be set.\n\n### extensions\n\nOne block per type; every block and every key is optional.\n\n| Block | Settings (default) | When enabled |\n|---|---|---|\n| `points` | `enabled` (true), `proximity` (0.5) | A DS2 point joins a DS1 point of the same type (same tags, ignoring `ext:*`) within `proximity`. DS1 values win; DS2-only keys are added; every DS2 value is kept in `ext:union_audit_<key>`. |\n| `lines` | `enabled` (true), `proximity` (0.5), `min_overlap` (0.7) | A DS2 line with at least `min_overlap` of its length within `proximity` of a DS1 line joins it; DS2-only keys are added. |\n| `polygons` | `enabled` (true), `min_overlap` (0.7) | A DS2 polygon covering more than `min_overlap` of a DS1 polygon's area merges into it (DS1 outline, DS2-only keys added); one that overlaps less is combined with it into one shape. |\n| `zones` | `enabled` (true), `min_overlap` (0.7) | A DS2 zone covering more than `min_overlap` of a DS1 zone's area is dropped; the DS1 zone is kept. |\n\nA type with `\"enabled\": false` keeps both datasets' copies. Disabling all four is rejected: use `\"mode\": \"off\"`.\n\n---\n\n## 5. Naming a type\n\nThe same way in every rule (`type`, `from`, `to`):\n\n| Form | Matches when | Example |\n|---|---|---|\n| A built-in name | — | `\"crossing\"` |\n| An object | every key matches | `{\"highway\": \"footway\", \"footway\": \"sidewalk\"}` |\n| A list as a value | the key has any of the values | `{\"highway\": [\"primary\", \"residential\"]}` |\n| `\"*\"` as a value | the key is present | `{\"kerb\": \"*\"}` |\n| A list of the above | any of them matches | `[{\"highway\": \"living_street\"}, \"sidewalk\"]` |\n\nBuilt-in names: `crossing` (`highway=footway` with `footway` crossing or traffic_island), `sidewalk` (`highway=footway`, `footway=sidewalk`), `pedestrian` (`highway` footway, pedestrian or steps, not a crossing), `living_street`, `road` (`highway` primary, secondary, tertiary, residential, service, unclassified, trunk or motorway), `other` (none of these). A node takes the types of the edges it lies on, plus its own tags (e.g. `barrier=kerb`).\n\n---\n\n## 6. Rules that always hold\n\nWhatever the config, the union:\n\n- never moves a kerb (`barrier=kerb`), and two kerbs join only at exactly the same spot;\n- never moves anything twice: a node that moved is never a target for another;\n- never joins lines on different levels (`layer`, `level`, `bridge`, `tunnel`);\n- connects only across the two datasets; gaps inside one dataset are left as drawn;\n- never splits a connector an earlier rule made;\n- restores a removed duplicate when removing it would leave another edge hanging (stranding guard);\n- removes an edge whose two ends are both on the anchor network only when the anchor edges inside its corridor already join those ends;\n- drops nodes it left unused; nodes unused in the input are passed through.\n\n---\n\n## 7. Output\n\nThe job produces a zip with the six OSW files (`osw.nodes.geojson`, `osw.edges.geojson`, `osw.zones.geojson`, `osw.points.geojson`, `osw.lines.geojson`, `osw.polygons.geojson`) and **`union_report.json`**: the effective config (every default filled in), per-rule counts, warnings, input and output totals, and seconds per stage.\n\n- **IDs:** nodes keep their stored ids; nodes the union creates get new ids above them. **Edges are renumbered.** `_u_id`, `_v_id` and zone `_w_id` lists refer to output node ids. Provenance tags carry the **original** GeoJSON `_id`s.\n- **Added tags:**\n\n| Tag | On | Meaning |\n|---|---|---|\n| `ext:union_audit_<key>` | joined nodes, merged points, junction nodes | Every other-dataset (or rule) value that differs from the kept value, as `<original _id>-<value>`, comma-separated. |\n| `ext:union_absorbed` | joined nodes; anchor edges | The original ids of the nodes that joined it, or of the duplicate edges it replaced. |\n| `ext:union_confidence` | joined nodes, junction nodes, connectors | 1.0 at the same spot, falling towards 0 at the rule's distance. |\n| `ext:union_rule` | junction nodes, connectors | The connect rule(s) that made or used it, in rule order. |\n\n- Connectors also copy line A's `highway` and `footway`. Split edges keep their own tags.\n- An `ext:*` key holding different JSON types on different features is written as text on all of them.\n\n---\n\n## 8. Validation errors (HTTP 400)\n\nThe config is checked before the job is created; the message names the section, rule and field (`rules[1]` is a stage's first rule). For example:\n\n| Request | Message |\n|---|---|\n| `proximity` or `entity_filters` at the top level | `'proximity' is no longer supported: union 5.0 takes its settings in 'config' (sections snap, dedup, connect, extensions)` |\n| The same dataset twice | `tdei_dataset_id_one and tdei_dataset_id_two must be different datasets` |\n| `{\"snapping\": {...}}` | `Invalid config: unknown section 'snapping'. Allowed sections: snap, dedup, connect, extensions` |\n| A connect rule without `operation` | `config.connect.rules[1].operation: is required — one of point, geometry` |\n| `\"from\": \"sidewalks\"` | `config.dedup.rules[1].from: unknown type name \"sidewalks\" — use a tag match such as {\"highway\": \"footway\"} or one of crossing, sidewalk, pedestrian, living_street, road, other` |\n| `\"proximity\": 9` on a connect rule | `config.connect.rules[1].proximity: must be greater than 0 and at most 5 (got 9)` |\n| `\"max_angle\": 120` | `config.dedup.max_angle: must be greater than 0 and at most 90 (got 120)` |\n| `\"tags\"` on a connect rule | `config.connect.rules[1].tags: a connect rule takes node_tags (for the junction node) and edge_tags (for the connector edge) instead of tags` |\n| A setting next to `\"mode\": \"off\"` | `config.snap: mode off takes no other settings (got \"proximity\")` |\n| `extensions.proximity` (flat key) | `config.extensions.proximity: each type has its own block now — use extensions.points.proximity (and extensions.lines.proximity)` |\n\nLimits: snap `proximity` and `others` 0 to 5 m; every other distance above 0 and at most 5 m; `min_overlap` above 0 and at most 1; `max_angle` above 0 and at most 90; **at most 15 rules per stage**; rule names 1–64 characters without commas, unique within a stage; the whole config at most 64 KB. Unknown keys are rejected, never ignored.\n\n---\n\n## 9. Moving from 4.x\n\n| 4.x | 5.0 |\n|---|---|\n| `proximity: p` | `snap`, `dedup` and `connect` each `{\"mode\": \"default\", \"proximity\": p}`, and `extensions` `{\"mode\": \"default\", \"points\": {\"proximity\": p}, \"lines\": {\"proximity\": p}}` |\n| `entity_filters` edge filters | Custom snap, dedup and connect rules naming those types |\n| `duplicate_buffer_width`, `duplicate_overlap_percentage` | A dedup rule's `proximity` and `min_overlap` (0–1, not 0–100) |\n| line / polygon / zone overlap | `extensions` `lines.min_overlap`, `polygons.min_overlap`, `zones.min_overlap` (0–1) |\n\nThe defaults are close to 4.x, not identical: connect rules add connector edges instead of moving edge ends, and steps 4.x ran implicitly (such as road × crossing nodes) are now named rules listed in the report.\n\n---\n\n## 10. Tracking the job\n\nThe response is a `job_id`, and the `Location` header gives the status URL. Track the job with `GET /api/v1/jobs` (job type `Dataset-Union`). Once its status is `COMPLETED`, download the result with `GET /api/v1/job/download/{job_id}`. A failed job's message includes the reason.\n\n## 11. Saving the result as a dataset (optional)\n\nBy default the job's result is only available as a file to download. To also add the union to TDEI as a new OSW dataset, include:\n\n| Parameter | Value |\n|---|---|\n| `register_dataset` | `yes` (default `no`) |\n| `project_group_id` | The project group that will own the new dataset |\n| `service_id` | An OSW service in that project group |\n\nYou need the POC or OSW data generator role in that project group.\n\nThe new dataset is added in **Pre-Release** status as `<dataset one name>_union_<dataset two name>_<job_id>`, version `1.0`, with generated metadata. When the job is `COMPLETED`, `response_props.tdei_dataset_id` in the job details is the new dataset's id; the result file can still be downloaded. To publish it, first complete its metadata (for example `valid_from` and `valid_to`) with `PUT /api/v1/metadata/{tdei_dataset_id}`, then call `POST /api/v1/osw/publish/{tdei_dataset_id}`.",
                 "operationId": "osw-union",
                 "requestBody": {
                     "content": {
@@ -2621,6 +2817,26 @@
                                             }
                                         ],
                                         "description": "**Optional.** What the union does: sections `snap`, `dedup`, `connect`, `extensions`. Omitted: the two datasets combined, unchanged. An object, or a JSON string of one."
+                                    },
+                                    "register_dataset": {
+                                        "type": "string",
+                                        "enum": [
+                                            "yes",
+                                            "no"
+                                        ],
+                                        "default": "no",
+                                        "example": "yes",
+                                        "description": "`yes` to also save the result as a new Pre-Release OSW dataset in `project_group_id` / `service_id`. `no` (default): the result is only available as a download."
+                                    },
+                                    "project_group_id": {
+                                        "type": "string",
+                                        "example": "5e339544-3b12-40a5-8acd-78c66d1fa981",
+                                        "description": "The project group that will own the new dataset. Required when `register_dataset` is `yes`."
+                                    },
+                                    "service_id": {
+                                        "type": "string",
+                                        "example": "f9f6b1a8-4d2c-4c1e-9a5e-2b6f0d3c7e11",
+                                        "description": "The OSW service, in `project_group_id`, to add the new dataset to. Required when `register_dataset` is `yes`."
                                     }
                                 },
                                 "required": [
@@ -2799,6 +3015,17 @@
                                             }
                                         }
                                     }
+                                },
+                                "register_result": {
+                                    "summary": "Save the union as a new dataset",
+                                    "description": "Runs the union with no config and also adds the result as a Pre-Release OSW dataset in the given project group and service.",
+                                    "value": {
+                                        "tdei_dataset_id_one": "fa8e12ea-6b0c-4d3e-8b38-5b87b268e76b",
+                                        "tdei_dataset_id_two": "0d661b69495d47fb838862edf699fe09",
+                                        "register_dataset": "yes",
+                                        "project_group_id": "5e339544-3b12-40a5-8acd-78c66d1fa981",
+                                        "service_id": "f9f6b1a8-4d2c-4c1e-9a5e-2b6f0d3c7e11"
+                                    }
                                 }
                             }
                         }
@@ -2825,13 +3052,16 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid request. Possible causes: the body is empty or a dataset ID is missing; both IDs name the same dataset; the 4.x `proximity` or `entity_filters` parameter is sent; `config` is not a JSON object, names an unknown section, or is larger than 64 KB; a setting in `config` is unknown or out of range (the message names the section, rule and field, e.g. `config.connect.rules[1].operation: is required — one of point, geometry`). Unknown keys are rejected, never ignored."
+                        "description": "Invalid request. Possible causes: the body is empty or a dataset ID is missing; both IDs name the same dataset; the 4.x `proximity` or `entity_filters` parameter is sent; `config` is not a JSON object, names an unknown section, or is larger than 64 KB; a setting in `config` is unknown or out of range (the message names the section, rule and field, e.g. `config.connect.rules[1].operation: is required — one of point, geometry`). Unknown keys are rejected, never ignored. When saving the result as a dataset: `project_group_id` or `service_id` is missing, `register_dataset` is not `yes` or `no`, or the service is not an OSW service in that project group."
                     },
                     "401": {
                         "description": "Unauthenticated request. Check your access token."
                     },
+                    "403": {
+                        "description": "You do not have permission to add OSW datasets to `project_group_id` (POC or OSW data generator role required)."
+                    },
                     "404": {
-                        "description": "Dataset not found for either tdei_dataset_id_one or tdei_dataset_id_two."
+                        "description": "Dataset not found for either tdei_dataset_id_one or tdei_dataset_id_two. When saving the result as a dataset, also returned if `project_group_id` or `service_id` does not exist."
                     },
                     "500": {
                         "description": "An Internal server error occured."
@@ -2853,7 +3083,7 @@
                     "OSW"
                 ],
                 "summary": "Performs a self-merge of entities within a single OSW dataset.",
-                "description": "This function merges spatial entities within one dataset by unifying nodes, edges, and polygons into consolidated geometries which are within the specified proximity. Entities that are within the specified proximity are treated as equivalent and merged. The function outputs a single cohesive dataset.The response includes a `job_id` for tracking the request.To check the request status, refer to the location header in the response, which provides the URL for the status API endpoint.",
+                "description": "This function merges spatial entities within one dataset by unifying nodes, edges, and polygons into consolidated geometries which are within the specified proximity. Entities that are within the specified proximity are treated as equivalent and merged. The function outputs a single cohesive dataset.The response includes a `job_id` for tracking the request.To check the request status, refer to the location header in the response, which provides the URL for the status API endpoint.\n\n### Saving the result as a dataset (optional)\n\nBy default the job's result is only available as a file to download. To also add it to TDEI as a new OSW dataset, include:\n\n| Parameter | Value |\n|---|---|\n| `register_dataset` | `yes` (default `no`) |\n| `project_group_id` | The project group that will own the new dataset |\n| `service_id` | An OSW service in that project group |\n\nYou need the POC or OSW data generator role in that project group.\n\nThe new dataset is added in **Pre-Release** status as `<dataset name>_self-merge_<job_id>`, version `1.0`, with generated metadata. When the job is `COMPLETED`, `response_props.tdei_dataset_id` in the job details is the new dataset's id; the result file can still be downloaded. To publish it, first complete its metadata (for example `valid_from` and `valid_to`) with `PUT /api/v1/metadata/{tdei_dataset_id}`, then call `POST /api/v1/osw/publish/{tdei_dataset_id}`.",
                 "operationId": "osw-self-merge",
                 "requestBody": {
                     "content": {
@@ -2870,6 +3100,26 @@
                                         "type": "number",
                                         "example": "1.0",
                                         "description": "Proximity value to identify equivalent entities in meters. Default value is 0.5 meters."
+                                    },
+                                    "register_dataset": {
+                                        "type": "string",
+                                        "enum": [
+                                            "yes",
+                                            "no"
+                                        ],
+                                        "default": "no",
+                                        "example": "yes",
+                                        "description": "`yes` to also save the result as a new Pre-Release OSW dataset in `project_group_id` / `service_id`. `no` (default): the result is only available as a download."
+                                    },
+                                    "project_group_id": {
+                                        "type": "string",
+                                        "example": "5e339544-3b12-40a5-8acd-78c66d1fa981",
+                                        "description": "The project group that will own the new dataset. Required when `register_dataset` is `yes`."
+                                    },
+                                    "service_id": {
+                                        "type": "string",
+                                        "example": "f9f6b1a8-4d2c-4c1e-9a5e-2b6f0d3c7e11",
+                                        "description": "The OSW service, in `project_group_id`, to add the new dataset to. Required when `register_dataset` is `yes`."
                                     }
                                 },
                                 "required": [
@@ -2900,13 +3150,16 @@
                         }
                     },
                     "400": {
-                        "description": "The request body is empty."
+                        "description": "The request body is empty. When saving the result as a dataset: `project_group_id` or `service_id` is missing, `register_dataset` is not `yes` or `no`, or the service is not an OSW service in that project group."
                     },
                     "401": {
                         "description": "Unauthenticated request. Check your access token."
                     },
+                    "403": {
+                        "description": "You do not have permission to add OSW datasets to `project_group_id` (POC or OSW data generator role required)."
+                    },
                     "404": {
-                        "description": "Dataset not found for tdei_dataset_id."
+                        "description": "Dataset not found for tdei_dataset_id. When saving the result as a dataset, also returned if `project_group_id` or `service_id` does not exist."
                     },
                     "500": {
                         "description": "An Internal server error occured."
